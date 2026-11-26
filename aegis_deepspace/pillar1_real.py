@@ -284,11 +284,11 @@ class RealRadiationProvider(BaseRadiationProvider):
         # Protect against NaN or invalid flux
         import math
         if external_flux_mSv is None or math.isnan(external_flux_mSv) or external_flux_mSv < 0:
-            flux = telemetry["flux_mSv"]
+            telemetry = self.fetch_donki_telemetry()
+            flux = float(telemetry["flux_mSv"])
         else:
             flux = float(external_flux_mSv)
-
-        telemetry = self.fetch_donki_telemetry(force_event=True if flux > 20 else None)
+            telemetry = self.fetch_donki_telemetry(force_event=True if flux > 20 else None)
 
         compartment_risks = self.compute_compartment_doses(flux)
         safest_module = self.get_safest_shelter()

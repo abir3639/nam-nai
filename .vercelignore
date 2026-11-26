@@ -1,0 +1,13 @@
+.git
+.idea
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+uploads
+*.db
+data/*.db
+aegis_deepspace/tests
+src
+astro_twin_ared_bmd_simulation.csv
+data/astro_twin_ared_bmd_simulation.csv

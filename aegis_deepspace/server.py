@@ -194,27 +194,35 @@ async def upload_voice_audio(
     """Accepts an uploaded or recorded voice log (wav/webm/ogg/mp3), saves and analyzes it."""
     import shutil
     import subprocess
-    upload_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "uploads"))
-    os.makedirs(upload_dir, exist_ok=True)
-    
+    from aegis_deepspace.pillar2_real import RealVoiceVitalsProvider, get_upload_dir
+
+    upload_dir = get_upload_dir()
+
     filename = file.filename or "recording.wav"
     file_ext = os.path.splitext(filename)[1].lower() or ".wav"
     ts_ms = int(time.time() * 1000)
     raw_save_path = os.path.join(upload_dir, f"voice_raw_{ts_ms}{file_ext}")
     target_wav = os.path.join(upload_dir, f"voice_input_{ts_ms}.wav")
-    
+
     contents = await file.read()
     if not contents:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
 
     with open(raw_save_path, "wb") as f:
         f.write(contents)
-        
+
     venv_ffmpeg = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".venv", "bin", "ffmpeg"))
-    ffmpeg_bin = venv_ffmpeg if os.path.exists(venv_ffmpeg) else (shutil.which("ffmpeg") or "ffmpeg")
-    cmd = [ffmpeg_bin, "-y", "-i", raw_save_path, "-ar", "16000", "-ac", "1", target_wav]
-    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if proc.returncode == 0 and os.path.exists(target_wav) and os.path.getsize(target_wav) > 0:
+    ffmpeg_bin = venv_ffmpeg if os.path.exists(venv_ffmpeg) else shutil.which("ffmpeg")
+    converted = False
+    if ffmpeg_bin:
+        try:
+            cmd = [ffmpeg_bin, "-y", "-i", raw_save_path, "-ar", "16000", "-ac", "1", target_wav]
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            converted = proc.returncode == 0 and os.path.exists(target_wav) and os.path.getsize(target_wav) > 0
+        except (FileNotFoundError, OSError):
+            converted = False
+
+    if converted:
         if raw_save_path != target_wav and os.path.exists(raw_save_path):
             try:
                 os.remove(raw_save_path)
@@ -226,13 +234,12 @@ async def upload_voice_audio(
             shutil.move(raw_save_path, target_wav)
         else:
             target_wav = raw_save_path
-        
-    from aegis_deepspace.pillar2_real import RealVoiceVitalsProvider
+
     if isinstance(default_coordinator.voice_provider, RealVoiceVitalsProvider):
         provider = default_coordinator.voice_provider
     else:
         provider = RealVoiceVitalsProvider()
-        
+
     result = provider.analyze_audio(target_wav, crew_id=crew_id)
     enriched = _update_state_from_voice_analysis(result)
     enriched["audio_path"] = f"uploads/{os.path.basename(target_wav)}"

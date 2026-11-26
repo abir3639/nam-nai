@@ -9,8 +9,10 @@ import sqlite3
 import hashlib
 import uuid
 import datetime
+import tempfile
 import threading
-from typing import List, Dict, Any, Optional, Tuple
+from contextlib import contextmanager
+from typing import List, Dict, Any, Optional, Tuple, Iterator
 
 from aegis_deepspace.sync.models import (
     SyncRecordStatus,
@@ -21,24 +23,47 @@ from aegis_deepspace.sync.models import (
     SyncActivityLog
 )
 
-DEFAULT_DB_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "data", "sync_store.db")
-)
+
+def _resolve_default_db_path() -> str:
+    """Selects a writable SQLite path, using /tmp on read-only serverless runtimes like Vercel."""
+    if os.environ.get("AEGIS_DB_PATH"):
+        return os.path.abspath(os.environ["AEGIS_DB_PATH"])
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        return os.path.join(tempfile.gettempdir(), "aegis_deepspace", "sync_store.db")
+    return os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "data", "sync_store.db")
+    )
+
+
+DEFAULT_DB_PATH = _resolve_default_db_path()
 
 
 class SyncStore:
     """Thread-safe, restart-persistent SQLite store for spacecraft and ground records."""
 
     def __init__(self, db_path: Optional[str] = None):
-        self.db_path = db_path or DEFAULT_DB_PATH
-        os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+        self.db_path = db_path or _resolve_default_db_path()
         self._lock = threading.Lock()
-        self._init_db()
+        try:
+            os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+            self._init_db()
+        except (OSError, sqlite3.OperationalError):
+            if db_path is not None:
+                raise
+            # Fall back to ephemeral temp storage if the default project directory is read-only
+            self.db_path = os.path.join(tempfile.gettempdir(), "aegis_deepspace", "sync_store.db")
+            os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
+            self._init_db()
 
-    def _get_connection(self) -> sqlite3.Connection:
+    @contextmanager
+    def _get_connection(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def _init_db(self):
         with self._lock:
