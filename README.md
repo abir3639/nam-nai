@@ -120,9 +120,9 @@ All 75 automated unit and integration tests verify deterministic decision rules,
 
 ## Deploying to Vercel
 
-This repository is configured for Vercel's native Python FastAPI runtime (`index.py`, `requirements.txt`, `vercel.json`, `.vercelignore`):
+This repository is configured for Vercel's native Python FastAPI runtime (`api/index.py`, `requirements.txt`, `vercel.json`, `.vercelignore`):
 
-- **Entrypoint**: `index.py` exports `app` from `aegis_deepspace.server`.
+- **Entrypoint**: `api/index.py` exports `app` from `aegis_deepspace.server` and `vercel.json` rewrites requests to `/api/index`.
 - **Lean Serverless Dependencies**: `requirements.txt` includes the core FastAPI, NetworkX, NumPy, Pandas, and Scikit-Learn packages so the function bundle stays well within Vercel's 500 MB Python limit. When heavy local ML weights (`torch`, `openai-whisper`, `transformers`, `librosa`, `ffmpeg`) are not present on Vercel, Pillar 2 automatically falls back to lightweight DSP audio analysis.
 - **Ephemeral `/tmp` Storage**: On Vercel (`VERCEL=1`), the SQLite store-and-forward queue (`sync_store.db`) and uploaded audio logs write to the system temp directory (`/tmp/aegis_deepspace`), which is ephemeral across serverless cold starts.
 

@@ -1,8 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ],
   "functions": {
-    "index.py": {
+    "api/index.py": {
       "excludeFiles": "{aegis_deepspace/tests/**,src/**,data/astro_twin_ared_bmd_simulation.csv,astro_twin_ared_bmd_simulation.csv,.idea/**}"
     }
   }
